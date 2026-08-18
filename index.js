@@ -66,6 +66,20 @@ class ModuleInstance extends InstanceBase {
 	}
 
 
+	/**
+	 * Resolve the source strip of a send level action.
+	 *
+	 * @param {Object} opt - the action options
+	 * @returns {{n: number, ch: number}} MIDI channel offset and strip number
+	 */
+	resolveSendSource(opt) {
+		const type = (this.SEND_SOURCE_TYPES || []).find((t) => t.id === (opt.sourceType || 'input'))
+		if (type === undefined || type.id === 'input') {
+			return { n: 0, ch: parseInt(opt.inputChannel) }
+		}
+		return { n: type.n, ch: parseInt(opt[`source_${type.id}`]) }
+	}
+
 	sendActionWithFade(actionId, opt) {
 		let path;
 		let inputCh = parseInt(opt.strip)
@@ -108,17 +122,17 @@ class ModuleInstance extends InstanceBase {
 			case 'send_mix':
 			case 'send_fx':
 			case 'send_ufx':
-				inputCh = parseInt(opt.inputChannel)
+				const source = this.resolveSendSource(opt)
 				let sendCh = parseInt(opt.send)
-				
+
 				let sendN = 0x02 // Default for aux sends
-				
+
 				if (actionId.includes('matrix')) {
 					sendN = 0x03 // Matrix sends
 				} else if (actionId.includes('fx')) {
 					sendN = 0x04 // FX and UFX sends
 				}
-				path = `0/${inputCh}/sendLevels/${sendN}/${sendCh}`
+				path = `${source.n}/${source.ch}/sendLevels/${sendN}/${sendCh}`
 				break;
 		}
 		let target = parseInt(opt.level)
@@ -144,7 +158,9 @@ class ModuleInstance extends InstanceBase {
 			case "sendLevels":
 				const sendN = parts[3]
 				const sendChannel = parts[4]
-				cmd.buffers.push(Buffer.from([...sysExHeader, parseInt(n), 0x0D, parseInt(channel), sendN, sendChannel, value, 0xf7]))
+				cmd.buffers.push(
+					Buffer.from([...sysExHeader, parseInt(n), 0x0D, parseInt(channel), parseInt(sendN), parseInt(sendChannel), value, 0xf7]),
+				)
 				break;
 			case "faderLevel":
 				cmd.buffers.push(
@@ -318,7 +334,7 @@ class ModuleInstance extends InstanceBase {
 				// TODO: probably for iLive this needs another command? 
 
 				// SysEx messages for send levels
-				let inputCh = parseInt(opt.inputChannel)
+				let sendSource = this.resolveSendSource(opt)
 				let sendCh = parseInt(opt.send)
 				let sendLevel = parseInt(opt.level)
 				let sendType = 0x02 // Default for aux sends
@@ -330,7 +346,7 @@ class ModuleInstance extends InstanceBase {
 				}
 				
 				cmd.buffers = [
-					Buffer.from([...sysExHeader, 0, 0x0D, inputCh, sendType, sendCh, sendLevel, 0xf7]),
+					Buffer.from([...sysExHeader, sendSource.n, 0x0D, sendSource.ch, sendType, sendCh, sendLevel, 0xf7]),
 				]
 				break
 

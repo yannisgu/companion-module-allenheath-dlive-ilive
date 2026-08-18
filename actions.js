@@ -661,20 +661,69 @@ module.exports = {
 		}
 
 		// Send Level Controls
+
+		// The source strip of a send is addressed by an MIDI channel offset (N) and a
+		// strip number within that bank. `input` is the legacy behaviour (N = 0) and
+		// keeps the original `inputChannel` option id so existing buttons keep working.
+		this.SEND_SOURCE_TYPES =
+			this.config.model == 'dLive'
+				? [
+						{ id: 'input', label: 'Input Channel', n: 0, qty: 128, ofs: -1 },
+						{ id: 'mono_group', label: 'Mono Group', n: 1, qty: 62, ofs: -1 },
+						{ id: 'stereo_group', label: 'Stereo Group', n: 1, qty: 31, ofs: 0x3f },
+						{ id: 'mono_aux', label: 'Mono Aux', n: 2, qty: 62, ofs: -1 },
+						{ id: 'stereo_aux', label: 'Stereo Aux', n: 2, qty: 31, ofs: 0x3f },
+						{ id: 'mono_fx_send', label: 'Mono FX Send', n: 4, qty: 16, ofs: -1 },
+						{ id: 'stereo_fx_send', label: 'Stereo FX Send', n: 4, qty: 16, ofs: 0x0f },
+						{ id: 'fx_return', label: 'FX Return', n: 4, qty: 16, ofs: 0x1f },
+						{ id: 'ufx_return', label: 'UFX Stereo Return', n: 4, qty: 8, ofs: 0x5d },
+					]
+				: [{ id: 'input', label: 'Input Channel', n: 0, qty: this.chCount, ofs: -1 }]
+
+		this.sendSourceOptions = () => {
+			const options = [
+				{
+					type: 'dropdown',
+					label: 'Source Type',
+					id: 'sourceType',
+					default: 'input',
+					choices: this.SEND_SOURCE_TYPES.map((t) => ({ label: t.label, id: t.id })),
+					minChoicesForSearch: 0,
+				},
+			]
+
+			for (const type of this.SEND_SOURCE_TYPES) {
+				const choices = []
+				for (let i = 1; i <= type.qty; i++) {
+					choices.push({ label: `${type.label} ${i}`, id: i + type.ofs })
+				}
+				options.push({
+					type: 'dropdown',
+					label: type.label,
+					// legacy option id for inputs so existing configs are preserved
+					id: type.id == 'input' ? 'inputChannel' : `source_${type.id}`,
+					default: 1 + type.ofs,
+					choices: choices,
+					minChoicesForSearch: 0,
+					// built via new Function so the compared id is inlined: Companion
+					// serialises isVisible and closure variables would not survive
+					isVisible: new Function(
+						'options',
+						`return (options.sourceType || 'input') === ${JSON.stringify(type.id)}`,
+					),
+				})
+			}
+
+			return options
+		}
+
 		this.sendLevelOptions = (name, qty, ofs) => {
 			this.CHOICES = []
 			for (let i = 1; i <= qty; i++) {
 				this.CHOICES.push({ label: `${name} ${i}`, id: i + ofs })
 			}
 			return [
-				{
-					type: 'dropdown',
-					label: 'Input Channel',
-					id: 'inputChannel',
-					default: 0,
-					choices: this.CHOICES_INPUT_CHANNEL,
-					minChoicesForSearch: 0,
-				},
+				...this.sendSourceOptions(),
 				{
 					type: 'dropdown',
 					label: name,
